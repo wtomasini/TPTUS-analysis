@@ -1,0 +1,39 @@
+{
+   "Dependencies": "['scopeAuto.py', 'brl_data.py']",
+   "Ncols": 4,
+   "Nrows": 1650,
+   "GitLatestCommit": "Git: commit 91094e4ade92682247dfcd2465cdc59e7cd7080e refactor for brl_data",
+   "Names": [
+      "Cycle",
+      "Timestamp",
+      "Level",
+      "OR"
+   ],
+   "Types": [
+      "<class 'int'>",
+      "<class 'int'>",
+      "<class 'float'>",
+      "<class 'int'>"
+   ],
+   "Notes": [
+      "Capture cycle index (1..N, or -1 for averaged waveform)",
+      "X-axis. Divide by frequency to get timestamp value in seconds.",
+      "Filtered level value from the transducer. Directly related to but not the same as voltage.",
+      "Out-of-range indication. A 1 indicates an offscale reading."
+   ],
+   "Dataset": "baseline-air",
+   "N": 150,
+   "Cycles": 10,
+   "VCM": 0.025,
+   "Temperature (C)": 0.0,
+   "Force (N)": 0.0,
+   "Remarks": "",
+   "Frequency": 24000000.0,
+   "Bandpass range": [
+      1000000.0,
+      3000000.0
+   ],
+   "OpenTime": "12:17:43PM, December 11, 2026",
+   "CloseTime": "12:17:46PM, December 11, 2026",
+   "File Duration": 2.957659
+}
