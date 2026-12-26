@@ -7,6 +7,7 @@ from scipy.signal import find_peaks
 
 
 LAM_LO, LAM_HI, LAM_N = 1e-6, 1e2, 41
+OR_THRESH = 2040
 
 
 def build_penalty(x):
@@ -163,6 +164,15 @@ def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
         "n_peaks": peaks_res["n"],
     }
 
+def detect_start(y):
+    """Uses the pulse train as a synchronization region"""
+    y = np.asarray(y, dtype=float)
+    o = (np.abs(y) >= OR_THRESH).astype(int)
+    for i in range(len(o) - 2):
+        if (o[i] == 0 and o[i+1] == 0 and o[i+2] == 0):
+            return i
+    print("Error - no pulse train detected")
+    return 0
 
 def compute_fft(x, y):
     """Mean-detrended FFT of y sampled at uniform x.

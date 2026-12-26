@@ -1,0 +1,69 @@
+{
+  "figure": {
+    "figsize": [15, 10],
+    "title": "Forward Fit"
+  },
+  "columns": [
+    {
+      "name": "left",
+      "weight": 1.0,
+      "elements": [
+        {"kind": "panel", "name": "source_panel",
+         "label": "Experimental source", "weight": 0.5},
+        {"kind": "radio", "name": "r_source_mode",
+         "labels": ["File", "Stream"], "active": 0, "weight": 3},
+        {"kind": "text", "name": "source_file_hint",
+         "text": "select a capture:", "weight": 0.5},
+        {"kind": "browser", "name": "ax_source_files", "weight": 8, "rows_visible": 12},
+        {"kind": "text", "name": "source_stream_hint",
+         "text": "select a stream:", "weight": 0.5},
+        {"kind": "dropdown", "name": "dd_stream",
+         "options": ["(none)", "oscilloscope-1", "oscilloscope-2", "daq-0"],
+         "initial": "(none)", "weight": 1},
+        {"kind": "button", "name": "b_connect_stream",
+         "label": "Connect", "weight": 1},
+        {"kind": "text", "name": "source_status",
+         "text": "(no source loaded)", "weight": 1},
+
+        {"kind": "panel", "name": "reference_panel",
+         "label": "Reference dataset", "weight": 1},
+        {"kind": "text", "name": "file_info_text",
+         "text": "select a dataset", "weight": 0.5},
+        {"kind": "browser", "name": "ax_files", "weight": 8, "rows_visible": 12}
+      ]
+    },
+    {
+      "name": "middle",
+      "weight": 3.0,
+      "elements": [
+        {"kind": "plot", "name": "ax_signal",
+         "ylabel": "Level", "xlabel": "Sample index", "weight": 6},
+        {"kind": "plot", "name": "ax_fft",
+         "ylabel": "|FFT|", "xlabel": "Frequency (Hz)", "weight": 2},
+        {"kind": "slider", "name": "s_start",
+         "label": "start", "min": 0, "max": 150,
+         "valinit": 55, "valstep": 1, "weight": 1},
+        {"kind": "slider", "name": "s_stop",
+         "label": "stop", "min": 1, "max": 151,
+         "valinit": 105, "valstep": 1, "weight": 1}
+      ]
+    },
+    {
+      "name": "right",
+      "weight": 1.0,
+      "elements": [
+        {"kind": "panel", "name": "options_panel",
+         "label": "Options", "weight": 3},
+        {"kind": "button", "name": "b_match",
+         "label": "Find match", "weight": 1},
+        {"kind": "button", "name": "b_load",
+         "label": "Reload reference", "weight": 1},
+        {"kind": "text", "name": "options_text",
+         "text": "(match options go here)", "weight": 3}
+      ]
+    }
+  ],
+  "status": {
+    "initial": "Ready."
+  }
+}

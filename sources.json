@@ -1,0 +1,6 @@
+{
+  "sources": [
+    {"name": "UC01", "window": 80, "start": 51},
+    {"name": "UC02", "window": 60}
+  ]
+}

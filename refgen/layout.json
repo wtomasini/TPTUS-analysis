@@ -1,0 +1,62 @@
+{
+  "figure": {
+    "figsize": [15, 10],
+    "title": "Reference Generator"
+  },
+  "columns": [
+    {
+      "name": "browser",
+      "weight": 1.0,
+      "elements": [
+        {"kind": "panel", "name": "browser_panel",
+         "label": "outputs/", "weight": 1},
+        {"kind": "browser", "name": "ax_files",
+         "weight": 20, "rows_visible": 24},
+        {"kind": "button", "name": "b_load",
+         "label": "Load saved spline", "weight": 1},
+        {"kind": "text", "name": "help_text",
+         "text": "navigate to a dataset folder\nconfigure params on the right\nStart fits the dataset mean",
+         "weight": 2}
+      ]
+    },
+    {
+      "name": "plots",
+      "weight": 3.0,
+      "elements": [
+        {"kind": "plot", "name": "ax_main",
+         "ylabel": "Level", "xlabel": "Sample index", "weight": 8},
+        {"kind": "plot", "name": "ax_fft",
+         "ylabel": "|FFT|", "xlabel": "Frequency (Hz)", "weight": 2},
+        {"kind": "plot", "name": "ax_res",
+         "ylabel": "resid", "xlabel": "Sample index", "weight": 2},
+        {"kind": "placeholder", "name": "slider_placeholder",
+         "weight": 1}
+      ]
+    },
+    {
+      "name": "controls",
+      "weight": 1.0,
+      "elements": [
+        {"kind": "button", "name": "b_source",
+         "label": "src: —", "weight": 1},
+        {"kind": "radio", "name": "r_mode",
+         "labels": ["View", "Fit"], "active": 1, "weight": 2},
+        {"kind": "button", "name": "b_start",
+         "label": "▶ Start", "weight": 1},
+        {"kind": "button", "name": "b_prev",
+         "label": "Preview", "weight": 1},
+        {"kind": "button", "name": "b_xaxis",
+         "label": "x: index/time", "weight": 1},
+        {"kind": "button", "name": "b_auto",
+         "label": "Auto λ", "weight": 1},
+        {"kind": "checkbox", "name": "c_drop",
+         "labels": ["drop OR"], "actives": [true], "weight": 1},
+        {"kind": "button", "name": "b_load_saved",
+         "label": "Reload", "weight": 1}
+      ]
+    }
+  ],
+  "status": {
+    "initial": "Navigate to a dataset folder."
+  }
+}

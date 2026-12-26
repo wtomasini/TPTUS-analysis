@@ -63,6 +63,87 @@ def load_average_trace(csv_path, header):
 
     return np.arange(n), np.arange(n) / freq, y_avg, or_avg, freq
 
+def load_reference(dataset_dir: Path):
+    """Load a dataset's reference .npz and return the normalized 5-tuple.
+
+    Returns dict with:
+        spline:   (m, n_fine) — spline y-values per capture, on a common time grid
+        spline_x: (n_fine,)  — time grid in seconds for the spline
+        fft:      (m, n_freq) — magnitude spectrum per capture
+        fft_x:    (n_freq,)  — frequency grid in Hz
+        peaks:    (m, K, 2)  — (t, y) peak coordinates, padded to K
+        rms:      float      — scalar
+        variance: float      — scalar (sigma2 or var_fit mean)
+        meta:     dict       — header + reference metadata
+    """
+    npz_path = dataset_dir / "splines" / f"{dataset_dir.name}_spline.npz"
+    if not npz_path.exists():
+        raise FileNotFoundError(f"no reference spline in {dataset_dir}")
+    z = np.load(npz_path, allow_pickle=True)
+
+    # --- time grid for the spline ---
+    x_fine = z["x_fine"]            # sample index or time, per saved x_axis
+    x_axis = str(z["x_axis"])
+    freq = float(json.loads(str(z["metadata"]))["Frequency"])
+    if x_axis == "index":
+        # convert sample index to seconds
+        x_fine_time = x_fine / freq
+    else:
+        x_fine_time = x_fine
+
+    # --- the saved dataset is a mean spline; expand across captures ---
+    # The reference .npz stores y_fine (the mean fit) and y_stack (per-capture
+    # raw traces at the grid points). We treat y_fine as the per-capture
+    # spline only in the trivial sense (same for all captures), since the
+    # reference represents the dataset mean. If you later save per-capture
+    # splines, replace this with z["y_fine_per_capture"].
+    y_fine = z["y_fine"]                # (n_fine,)
+    n_captures = int(z["n_captures"])
+    spline = np.tile(y_fine, (n_captures, 1))   # (m, n_fine)
+
+    # --- FFT: same mean spectrum across captures for now ---
+    fft_mag = z["fft_magnitude"]        # (n_freq,)
+    fft_freqs = z["fft_freqs"]          # (n_freq,)
+    fft = np.tile(fft_mag, (n_captures, 1))     # (m, n_freq)
+
+    # --- peaks: pad to a common K ---
+    peak_x = z["peak_x"]                # (n_peaks,)
+    peak_y = z["peak_y"]
+    trough_x = z["trough_x"]
+    trough_y = z["trough_y"]
+    # combine peaks and troughs into one (t, y) array, sorted by t
+    all_t = np.concatenate([peak_x, trough_x])
+    all_y = np.concatenate([peak_y, trough_y])
+    order = np.argsort(all_t)
+    all_t, all_y = all_t[order], all_y[order]
+    K = len(all_t)
+    peaks = np.zeros((n_captures, K, 2))
+    if K > 0:
+        peaks[:, :, 0] = all_t[None, :]
+        peaks[:, :, 1] = all_y[None, :]
+    # if x_axis was "index", convert peak t to seconds too
+    if x_axis == "index":
+        peaks[:, :, 0] = peaks[:, :, 0] / freq
+
+    # --- scalars ---
+    rms = float(z["rms"])
+    variance = float(z["sigma2"])
+
+    return {
+        "spline": spline,
+        "spline_x": x_fine_time,
+        "fft": fft,
+        "fft_x": fft_freqs,
+        "peaks": peaks,
+        "rms": rms,
+        "variance": variance,
+        "meta": {
+            "dataset": str(z["dataset"]),
+            "n_captures": n_captures,
+            "freq": freq,
+            "header": json.loads(str(z["metadata"])),
+        },
+    }
 
 def pair_tag(path: Path):
     """Extract the brl_data pair tag (second underscore field, minus _meta)."""
