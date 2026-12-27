@@ -220,7 +220,9 @@ class FwdFitApp:
             ax.axis("off")
             self.texts[name] = ax.text(
                 0.0, 1.0, el.get("text", ""),
-                family="monospace", fontsize=8, va="top", color="0.2",
+                family="monospace",
+                fontsize=el.get("fontsize", 8),
+                va="top", color="0.2",
                 transform=ax.transAxes, clip_on=True,
             )
 
@@ -675,16 +677,15 @@ class FwdFitApp:
         self._set_status(f"matched against {len(loaded)} reference(s)")
 
     def _show_match_result(self, result):
-        """Write the match result into the four-line text element."""
         if "match_text" not in self.texts:
             return
         lines = []
-        for var in ("spline", "fft", "peaks", "rms"):
+        for var in ("spline", "fft", "peaks_abs", "peaks_rel", "rms"):
             name, conf = result.get(var, ("(none)", 0.0))
             name_disp = short_label(str(name), 20)
-            lines.append(f"{var:<8}{name_disp:<22} conf={conf:.2f}")
+            lines.append(f"{var:<10}{name_disp:<22} conf={conf:.2f}")
         self.texts["match_text"].set_text("\n".join(lines))
-        self.fig.canvas.draw_idle()
+        self.fig.canvas.draw_idle()   
 
     def _load_references(self, dataset_dirs):
         """Load reference .npz files into normalized dicts."""

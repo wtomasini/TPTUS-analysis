@@ -19,38 +19,27 @@ def match_experimental(exp, references):
 
     Returns:
         {
-            "spline": (name, confidence),
-            "fft":    (name, confidence),
-            "peaks":  (name, confidence),
-            "rms":    (name, confidence),
+            "spline":        (name, confidence),
+            "fft":           (name, confidence),
+            "peaks_abs":     (name, confidence),   # absolute peak timing
+            "peaks_rel":     (name, confidence),   # relative peak spacing
+            "rms":           (name, confidence),
         }
     """
     if not references:
         return {v: ("(none)", 0.0)
-                for v in ("spline", "fft", "peaks", "rms")}
+                for v in ("spline", "fft", "peaks_abs", "peaks_rel", "rms")}
 
-    # --- RMS: nearest reference by |exp_rms - ref_rms| ---
-    rms_result = _match_rms(exp["rms"], references)
-
-    # --- vector variables: dot product ---
-    spline_result = _match_dot(
-        exp["spline_x"], exp["spline"][0], references,
-        ref_x_key="spline_x", ref_y_key="spline",
-    )
-    fft_result = _match_dot(
-        exp["fft_x"], exp["fft"][0], references,
-        ref_x_key="fft_x", ref_y_key="fft",
-    )
-    peaks_result = _match_peaks(
-        exp["peaks"][0] if exp["peaks"].size else np.empty((0, 2)),
-        references,
-    )
+    exp_peaks = exp["peaks"][0] if exp["peaks"].size else np.empty((0, 2))
 
     return {
-        "spline": spline_result,
-        "fft":    fft_result,
-        "peaks":  peaks_result,
-        "rms":    rms_result,
+        "spline":    _match_dot(exp["spline_x"], exp["spline"][0],
+                                references, "spline_x", "spline", "se_fine"),
+        "fft":       _match_dot(exp["fft_x"], exp["fft"][0],
+                                references, "fft_x", "fft", None),
+        "peaks_abs": _match_peaks_absolute(exp_peaks, references),
+        "peaks_rel": _match_peaks_relative(exp_peaks, references),
+        "rms":       _match_rms(exp["rms"], references),
     }
 
 
@@ -146,11 +135,10 @@ def _match_dot(exp_x, exp_y, references, ref_x_key, ref_y_key,
     conf = max(0.0, min(1.0, float(conf)))
     return (references[i]["name"], round(conf, 2))
 
-def _match_peaks(exp_peaks, references, n_bins=50):
-    """Peak matching via weighted-time histogram cosine similarity."""
+def _match_peaks_absolute(exp_peaks, references, n_bins=50):
+    """Absolute peak match: weighted time-histogram cosine similarity."""
     exp_peaks = np.asarray(exp_peaks, dtype=float)
     if exp_peaks.ndim != 2 or len(exp_peaks) == 0:
-        # no peaks — can't compare; return the first reference with 0 confidence
         if references:
             return (references[0]["name"], 0.0)
         return ("(none)", 0.0)
@@ -158,7 +146,6 @@ def _match_peaks(exp_peaks, references, n_bins=50):
     exp_t = exp_peaks[:, 0]
     exp_y = np.abs(exp_peaks[:, 1])
 
-    # range over which the histograms are computed: union of all peak times
     all_t = [exp_t]
     for r in references:
         rp = r.get("peaks")
@@ -169,7 +156,6 @@ def _match_peaks(exp_peaks, references, n_bins=50):
     if t1 <= t0:
         t1 = t0 + 1.0
 
-    # histogram for exp
     exp_hist, _ = np.histogram(exp_t, bins=n_bins, range=(t0, t1), weights=exp_y)
 
     scores = []
@@ -180,14 +166,81 @@ def _match_peaks(exp_peaks, references, n_bins=50):
             continue
         r_hist, _ = np.histogram(rp[:, 0], bins=n_bins, range=(t0, t1),
                                   weights=np.abs(rp[:, 1]))
-        # cosine similarity between histograms
         denom = np.linalg.norm(exp_hist) * np.linalg.norm(r_hist)
-        scores.append(np.dot(exp_hist, r_hist) / denom if denom > 0 else 0.0)
+        scores.append(float(np.dot(exp_hist, r_hist) / denom) if denom > 0 else 0.0)
 
+    return _pick_best(scores, references)
+
+def _match_peaks_relative(exp_peaks, references, n_bins=30):
+    """Relative peak match: cosine similarity of interval histograms.
+
+    Ignores absolute peak timing — compares only the spacing pattern between
+    consecutive peaks. Two peak sets with the same interval distribution
+    score high regardless of where the peaks sit in time.
+    """
+    exp_peaks = np.asarray(exp_peaks, dtype=float)
+    if exp_peaks.ndim != 2 or len(exp_peaks) < 2:
+        # need at least 2 peaks to have an interval
+        if references:
+            return (references[0]["name"], 0.0)
+        return ("(none)", 0.0)
+
+    exp_t = np.sort(exp_peaks[:, 0])
+    # interval scale: use the span of all peak times (exp + refs)
+    all_t = [exp_t]
+    for r in references:
+        rp = r.get("peaks")
+        if rp is not None and len(rp) >= 2:
+            all_t.append(np.sort(rp[:, 0]))
+    t_span = float(max(a.max() for a in all_t) - min(a.min() for a in all_t))
+    if t_span <= 0:
+        t_span = 1.0
+
+    exp_hist = _interval_hist(exp_t, t_span, n_bins)
+
+    scores = []
+    for r in references:
+        rp = r.get("peaks")
+        if rp is None or len(rp) < 2:
+            scores.append(0.0)
+            continue
+        r_hist = _interval_hist(np.sort(rp[:, 0]), t_span, n_bins)
+        denom = np.linalg.norm(exp_hist) * np.linalg.norm(r_hist)
+        scores.append(float(np.dot(exp_hist, r_hist) / denom) if denom > 0 else 0.0)
+
+    return _pick_best(scores, references)
+
+
+def _interval_hist(peak_t, t_span, n_bins=30):
+    """Histogram of consecutive peak spacings."""
+    if len(peak_t) < 2:
+        return np.zeros(n_bins)
+    diffs = np.diff(peak_t)
+    hist, _ = np.histogram(diffs, bins=n_bins, range=(0, t_span))
+    return hist
+
+def _pick_best(scores, references, *, clamp=True):
+    """Pick the highest-scoring reference and compute margin-based confidence.
+
+    `scores` is a list of floats, one per reference. Higher = better.
+    Returns (name, confidence) where confidence = winner * (winner / (winner + runner_up))
+    clamped to [0, 1].
+    """
+    if not scores or not references:
+        return ("(none)", 0.0)
     i = int(np.argmax(scores))
-    m = max(abs(s) for s in scores)
-    norm = scores[i] / m if m > 0 else 0.0
-    return (references[i]["name"], round(float(norm), 2))
+    winner = float(scores[i])
+    if len(scores) > 1:
+        s_sorted = sorted(scores, reverse=True)
+        second = s_sorted[1]
+        denom = s_sorted[0] + second
+        margin = s_sorted[0] / denom if denom > 0 else 0.0
+        conf = winner * margin
+    else:
+        conf = winner
+    if clamp:
+        conf = max(0.0, min(1.0, float(conf)))
+    return (references[i]["name"], round(conf, 2))
 
 def load_experimental(csv_path: Path, json_path: Path | None = None):
     """Load a single experimental capture (existing loader)."""

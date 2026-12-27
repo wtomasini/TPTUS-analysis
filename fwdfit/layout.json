@@ -41,8 +41,9 @@
         {"kind": "plot", "name": "ax_fft",
          "ylabel": "|FFT|", "xlabel": "Frequency (Hz)", "weight": 2},
         {"kind": "text", "name": "match_text",
-         "text": "spline:  —\nfft:     —\npeaks:   —\nrms:     —",
-         "weight": 1.5}
+         "text": "spline:  —\nfft:     —\npeaks_abs: —\npeaks_rel: —\nrms:     —",
+         "weight": 1.5,
+         "fontsize": 12}
       ]
     },
     {
