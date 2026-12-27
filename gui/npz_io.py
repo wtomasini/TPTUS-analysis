@@ -37,13 +37,13 @@ def save_reference_npz(out_path: Path, ds: dict, res: dict,
         window=window or 0,
         # the spline itself (on grid points)
         x=res["xk"], y_mean=res["yk"], y_fit=res["ck"],
-        var_fit=res["var_ck"],
+        se_fit=res["se_ck"],
         # the fine-grid evaluation
-        x_fine=res["xf"], y_fine=res["yf"], var_fine=res["var_f"],
+        x_fine=res["xf"], y_fine=res["yf"], se_fine=res["se_f"],
         # raw stack + residuals
         y_stack=res["y_stack_k"], stack_resid=res["stack_resid"],
         # fit parameters
-        lam=res["lam"], edf=res["edf"], sigma2=res["sigma2"],
+        lam=res["lam"], edf=res["edf"], sigma=res["sigma"],
         resid_std=res["resid_std"],
         n_used=res["n_used"], n_dropped_or=res["n_dropped_or"],
         drop_or=drop_or, pooled_lam=pooled_lam,
@@ -78,7 +78,7 @@ def load_reference_npz(npz_path: Path) -> dict:
     d = {k: z[k] for k in z.files}
 
     # required keys — these are always present in any reference file
-    required = ("dataset", "x_fine", "y_fine", "var_fine",
+    required = ("dataset", "x_fine", "y_fine", "se_fine",
                 "x", "y_mean", "y_fit", "lam", "edf",
                 "n_captures", "range_start", "range_stop")
     for key in required:
@@ -99,7 +99,7 @@ def load_reference_npz(npz_path: Path) -> dict:
     d.setdefault("trough_x", np.array([]))
     d.setdefault("trough_y", np.array([]))
     d.setdefault("rms", np.nan)
-    d.setdefault("sigma2", np.nan)
+    d.setdefault("sigma", np.nan)
 
     # decode metadata
     if "metadata" in d and isinstance(d["metadata"], np.ndarray):

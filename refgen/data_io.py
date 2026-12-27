@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from gui.browser import scan_dir, pair_tag
+
 
 SAT_LO, SAT_HI = -2048.0, 2047.0
 _DTYPE_MAP = {"int": int, "float": float, "str": str}
@@ -144,49 +146,6 @@ def load_reference(dataset_dir: Path):
             "header": json.loads(str(z["metadata"])),
         },
     }
-
-def pair_tag(path: Path):
-    """Extract the brl_data pair tag (second underscore field, minus _meta)."""
-    stem = path.stem
-    if stem.endswith("_meta"):
-        stem = stem[:-len("_meta")]
-    parts = stem.split("_")
-    if len(parts) < 2:
-        return None
-    return parts[1]
-
-
-def scan_dir(d: Path):
-    """Return (subdirs, groups). groups: {tag: {'csv': Path, 'json': Path}}."""
-    subdirs = []
-    files = []
-    for p in sorted(d.iterdir(), key=lambda p: p.name.lower()):
-        if p.name.startswith("."):
-            continue
-        if p.is_dir():
-            if p.name == "splines":
-                continue
-            subdirs.append(p.name)
-        elif p.suffix.lower() in (".csv", ".json"):
-            files.append(p)
-
-    groups = {}
-    for f in files:
-        tag = pair_tag(f)
-        if tag is None:
-            continue
-        g = groups.setdefault(tag, {})
-        if f.suffix.lower() == ".csv":
-            g["csv"] = f
-        else:
-            g["json"] = f
-
-    complete = {t: g for t, g in groups.items() if "csv" in g and "json" in g}
-    for t, g in groups.items():
-        if t not in complete:
-            print(f"[scan] incomplete pair tag={t}: {g}")
-    return subdirs, complete
-
 
 def load_dataset_traces(dataset_dir: Path):
     """Load and stack every capture in a dataset.

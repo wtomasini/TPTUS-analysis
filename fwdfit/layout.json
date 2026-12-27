@@ -33,19 +33,16 @@
       ]
     },
     {
-      "name": "middle",
+      "name": "visualization",
       "weight": 3.0,
       "elements": [
         {"kind": "plot", "name": "ax_signal",
-         "ylabel": "Level", "xlabel": "Sample index", "weight": 6},
+         "ylabel": "Level", "xlabel": "Time since range start (s)", "weight": 6},
         {"kind": "plot", "name": "ax_fft",
          "ylabel": "|FFT|", "xlabel": "Frequency (Hz)", "weight": 2},
-        {"kind": "slider", "name": "s_start",
-         "label": "start", "min": 0, "max": 150,
-         "valinit": 55, "valstep": 1, "weight": 1},
-        {"kind": "slider", "name": "s_stop",
-         "label": "stop", "min": 1, "max": 151,
-         "valinit": 105, "valstep": 1, "weight": 1}
+        {"kind": "text", "name": "match_text",
+         "text": "spline:  —\nfft:     —\npeaks:   —\nrms:     —",
+         "weight": 1.5}
       ]
     },
     {

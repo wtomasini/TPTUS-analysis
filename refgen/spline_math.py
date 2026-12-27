@@ -59,9 +59,14 @@ def gcv_pooled(x, y_mean, y_stack, K, lam_grid):
             best_gcv, best_lam = gcv, lam
     return best_lam
 
+def fit_single_with_se(x, y, K, lam):
+    """Return (c, edf, se_c, sigma).
 
-def fit_single_with_var(x, y, K, lam):
-    """Return (c, edf, var_c, sigma2)."""
+    `se_c` is the standard error of the fitted values at the grid points:
+        se_c = sqrt(sigma2 * diag(A^{-2}))
+    `sigma` is the noise standard deviation:
+        sigma = sqrt(rss / (n - edf))
+    """
     n = len(x)
     A = np.eye(n) + lam * K
     cf = cho_factor(A, lower=True)
@@ -70,19 +75,24 @@ def fit_single_with_var(x, y, K, lam):
     edf = np.trace(Ainv)
     resid = y - c
     sigma2 = np.sum(resid ** 2) / max(1, n - edf)
-    var_c = sigma2 * np.sum(Ainv * Ainv, axis=1)
-    return c, edf, var_c, sigma2
+    sigma = float(np.sqrt(max(sigma2, 0.0)))
+    se_c = np.sqrt(np.maximum(sigma2 * np.sum(Ainv * Ainv, axis=1), 0.0))
+    return c, edf, se_c, sigma
 
+def cubic_spline_se(x, se_c, x_fine):
+    """Standard error of the natural cubic spline at x_fine,
+    given the standard error se_c at the grid points x.
 
-def cubic_spline_var(x, c, var_c, x_fine):
-    """Variance of the natural cubic spline at x_fine."""
+    The spline is linear in the fitted values: f(x_fine) = W @ c.
+    The standard error of f is sqrt(sum_j (W_ij * se_c_j)^2).
+    """
     n = len(x)
     W = np.empty((len(x_fine), n))
     for j in range(n):
         e = np.zeros(n)
         e[j] = 1.0
         W[:, j] = CubicSpline(x, e, bc_type="natural")(x_fine)
-    return np.sum(W * W * var_c[None, :], axis=1)
+    return np.sqrt(np.sum((W * se_c[None, :]) ** 2, axis=1))
 
 def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
                 x_axis="index", drop_or=True, lam=None,
@@ -117,12 +127,12 @@ def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
         else:
             lam, _ = gcv_single(xk, yk, K, lam_grid)
 
-    c, edf, var_c, sigma2 = fit_single_with_var(xk, yk, K, lam)
+    c, edf, se_c, sigma = fit_single_with_se(xk, yk, K, lam)
     resid = yk - c
     eval_points = max(400, 4 * len(xk))
     xf = np.linspace(xk.min(), xk.max(), eval_points)
     yf = CubicSpline(xk, c, bc_type="natural")(xf)
-    var_f = cubic_spline_var(xk, c, var_c, xf)
+    se_f = cubic_spline_se(xk, se_c, xf)
 
     m = y_stack_k.shape[0]
     stack_resid = y_stack_k - c[None, :]
@@ -149,19 +159,16 @@ def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
 
     return {
         "ok": True, "x_full": x_full,
-        "xk": xk, "yk": yk, "ck": c, "var_ck": var_c,
+        "xk": xk, "yk": yk, "ck": c, "se_ck": se_c,
         "y_stack_k": y_stack_k, "stack_resid": stack_resid,
-        "xf": xf, "yf": yf, "var_f": var_f,
-        "lam": lam, "edf": edf, "sigma2": sigma2,
+        "xf": xf, "yf": yf, "se_f": se_f,
+        "lam": lam, "edf": edf, "sigma": sigma,
         "resid_std": resid.std(),
         "n_used": len(xk), "n_dropped_or": int((~keep).sum()),
         "n_captures": m,
-        "rms": rms,
-        "mean": mean,
-        "fft": fft_res,
-        "peaks": peaks_res["peaks"],
-        "troughs": peaks_res["troughs"],
-        "n_peaks": peaks_res["n"],
+        "rms": rms, "mean": mean,
+        "fft": fft_res, "peaks": peaks_res["peaks"],
+        "troughs": peaks_res["troughs"], "n_peaks": peaks_res["n"],
     }
 
 def detect_start(y):
@@ -260,16 +267,6 @@ def detect_peaks(x, y, *, min_prominence_frac=0.1, min_distance_frac=0.02):
     }
 
     return {"peaks": peaks, "troughs": troughs, "n": peaks["n"] + troughs["n"]}
-
-def standard_error(var):
-    """sqrt of variance, clamped to >= 0 and finite. Returns array of same shape."""
-    v = np.nan_to_num(np.asarray(var, dtype=float), nan=0.0, posinf=0.0, neginf=0.0)
-    return np.sqrt(np.maximum(v, 0.0))
-
-
-def sigma_from_sigma2(sigma2):
-    """sqrt of noise variance, clamped. Returns scalar float."""
-    return float(np.sqrt(max(sigma2, 0.0)))
 
 def compute_rms(x, y):
     """Root-mean-square of y over x. Returns (rms, mean, n)."""

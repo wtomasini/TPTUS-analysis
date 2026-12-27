@@ -16,7 +16,7 @@ from gui.npz_io import save_reference_npz, load_reference_npz
 
 from .data_io import scan_dir, load_dataset_traces
 from .spline_math import (
-    fit_dataset, standard_error, sigma_from_sigma2, detect_start,
+    fit_dataset, detect_start,
 )
 
 
@@ -471,7 +471,7 @@ class SplineApp:
             if self.fit_band in self.ax_main.collections:
                 self.fit_band.remove()
             self.fit_band = None
-        se = standard_error(res["var_f"])
+        se = res["se_f"]
         self.fit_band = self.ax_main.fill_between(
             res["xf"], res["yf"] - se, res["yf"] + se,
             color="tab:blue", alpha=0.2, label="±1σ", zorder=2)
@@ -490,7 +490,7 @@ class SplineApp:
             self._plot_fft_data(np.array([]), np.array([]), 0.0, 0.0)
 
         lam_kind = "auto" if self.state["lam_auto"] else "fixed"
-        sigma = sigma_from_sigma2(res["sigma2"])
+        sigma = res["sigma"]
         self._set_status(
             f"{self.dataset_dir.name}   src={self.state['source']}   "
             f"range [{i0},{i1})   used={res['n_used']}   "
@@ -505,7 +505,7 @@ class SplineApp:
         z = load_reference_npz(npz_path)
 
         xf, yf = z["x_fine"], z["y_fine"]
-        se = standard_error(z["var_fine"])
+        se = z["se_fine"]
         x, y_mean, y_fit = z["x"], z["y_mean"], z["y_fit"]
         lam, edf = float(z["lam"]), float(z["edf"])
         n_captures = int(z["n_captures"])
