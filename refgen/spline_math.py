@@ -153,7 +153,7 @@ def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
     fft_res = compute_fft(xk_time, c)
 
     # --- peak detection on the fitted spline ---
-    peaks_res = detect_peaks(xf, yf,
+    peaks_res = detect_peaks(xk, yk,
                              min_prominence_frac=peak_prominence_frac,
                              min_distance_frac=peak_distance_frac)
 

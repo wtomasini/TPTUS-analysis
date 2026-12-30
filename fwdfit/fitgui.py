@@ -743,7 +743,8 @@ class FwdFitApp:
 
 
 def main():
-    FwdFitApp(Path("./outputs"))
+    from refgen.spline_fit import find_outputs_root
+    FwdFitApp(find_outputs_root())
 
 
 if __name__ == "__main__":

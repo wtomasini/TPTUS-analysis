@@ -29,6 +29,31 @@ def load_sources():
         return []
     return json.loads(SOURCES_PATH.read_text()).get("sources", [])
 
+def _study_datasets(directory: Path):
+    """Return the list of dataset dirs within a study directory.
+
+    A "dataset" is a subdirectory that contains at least one CSV+JSON pair
+    (as identified by scan_dir). If `directory` itself contains captures
+    (it *is* a dataset), return [directory].
+
+    Returns a list of Paths. Empty if neither the directory nor its
+    subdirectories contain any captures.
+    """
+    _, groups_here = scan_dir(directory)
+    if groups_here:
+        return [directory]
+
+    datasets = []
+    try:
+        for p in sorted(directory.iterdir()):
+            if not p.is_dir() or p.name == "splines" or p.name.startswith("."):
+                continue
+            _, groups = scan_dir(p)
+            if groups:
+                datasets.append(p)
+    except OSError:
+        pass
+    return datasets
 
 # ---------- app ----------
 
@@ -237,7 +262,10 @@ class SplineApp:
         _, groups = scan_dir(cwd)
         self.captures = groups
 
-        if not groups:
+        # determine whether this is a study (list of datasets) or a dataset
+        self._study_datasets = _study_datasets(cwd)
+
+        if not self._study_datasets:
             self._set_status(
                 f"{cwd.name}/: no captures (need .csv + _meta.json pairs)"
             )
@@ -245,10 +273,16 @@ class SplineApp:
             self._apply_mode()
             return
 
+        # preview: use the first dataset in the list
+        first_dataset = self._study_datasets[0]
+        _, groups = scan_dir(first_dataset)
+        self.captures = groups
+        self.preview_dir = first_dataset
+
         try:
-            ds = load_dataset_traces(cwd)
+            ds = load_dataset_traces(first_dataset)
         except Exception as e:
-            self._trace_error(f"{cwd.name}: {e}")
+            self._trace_error(f"{first_dataset.name}: {e}")
             self.preview = None
             self._apply_mode()
             return
@@ -256,24 +290,21 @@ class SplineApp:
         self.preview = ds
         self._apply_auto_range()
 
-        saved = cwd / "splines" / f"{cwd.name}_spline.npz"
+        # saved spline exists for the first dataset?
+        saved = first_dataset / "splines" / f"{first_dataset.name}_spline.npz"
+        n_datasets = len(self._study_datasets)
+        suffix = f"{n_datasets} datasets in {cwd.name}/" if len(self._study_datasets) > 1 else f"{cwd.name}/"
         if saved.exists():
             print(f"[dir] found saved spline: {saved.name}")
             self._draw_preview(ds, fit_now=False)
             self._plot_saved_spline(saved)
-            self._set_status(
-                f"{cwd.name}/: {len(groups)} captures — showing saved spline"
-            )
+            self._set_status(f"{suffix} — showing saved spline")
         else:
             self._draw_preview(ds)
             src = self._current_source()
-            msg = (
-                f"{cwd.name}/: {len(groups)} captures — "
-                f"n={len(ds['x_idx'])}, freq={ds['freq']:.3g} Hz"
-            )
+            msg = f"{suffix} — n={len(ds['x_idx'])}, freq={ds['freq']:.3g} Hz"
             if src:
-                msg += (f"  src={src['name']}  "
-                        f"range [{self.state['i0']},{self.state['i1']})")
+                msg += f"  src={src['name']}  range [{self.state['i0']},{self.state['i1']})"
             if self.mode != "fit":
                 msg += " (view mode)"
             self._set_status(msg)
@@ -582,10 +613,10 @@ class SplineApp:
     def _on_load_saved(self, _):
         if not getattr(self, "_b_load_active", False):
             return
-        if self.dataset_dir is None or self.preview is None:
+        if self.preview_dir is None or self.preview is None:
             self._set_status("✗ no dataset loaded", error=True)
             return
-        saved = self.dataset_dir / "splines" / f"{self.dataset_dir.name}_spline.npz"
+        saved = self.preview_dir / "splines" / f"{self.preview_dir.name}_spline.npz"
         if not saved.exists():
             self._set_status(f"✗ no saved spline: {saved.name}", error=True)
             return
@@ -598,71 +629,94 @@ class SplineApp:
         self._set_status(f"✗ {msg}", error=True)
 
     def _on_start(self, _):
-        if self.dataset_dir is None or not self.captures:
-            self._set_status("✗ no dataset selected", error=True)
+        datasets = getattr(self, "_study_datasets", [])
+        if not datasets:
+            self._set_status("✗ no datasets to fit", error=True)
             return
 
-        i0, i1 = self.state["i0"], self.state["i1"]
+        i0 = self.state["i0"]
+        i1 = self.state["i1"]
         if i0 is None or i1 is None or i1 <= i0 + 3:
             self._set_status(f"✗ range [{i0},{i1}) too small", error=True)
             return
 
-        out_dir = self.dataset_dir / "splines"
-        if out_dir.exists():
-            shutil.rmtree(out_dir)
-        out_dir.mkdir(parents=True)
+        n_total = len(datasets)
+        ok = 0
+        fail = 0
 
-        self._set_status(f"loading {len(self.captures)} captures…")
-        self.fig.canvas.flush_events()
-        try:
-            ds = load_dataset_traces(self.dataset_dir)
-        except Exception as e:
-            self._trace_error(f"load failed: {e}")
-            return
+        for idx, dataset_dir in enumerate(datasets, 1):
+            self._set_status(f"fitting {idx}/{n_total}: {dataset_dir.name}…")
+            self.fig.canvas.draw_idle()
+            self.fig.canvas.flush_events()
 
-        self._set_status("fitting dataset mean…")
-        self.fig.canvas.flush_events()
-        try:
-            res = fit_dataset(
-                ds["x_idx"], ds["x_time"], ds["y_avg"], ds["y_stack"], ds["or_avg"],
-                i0, i1,
-                x_axis=self.state["x_axis"],
-                drop_or=self.state["drop_or"],
-                lam=self.state["lam"],
-                pooled_lam=self.state["pooled_lam"],
-            )
-            if not res["ok"]:
-                raise ValueError(res["reason"])
-        except Exception as e:
-            self._trace_error(f"fit failed: {e}")
-            return
+            out_dir = dataset_dir / "splines"
+            if out_dir.exists():
+                shutil.rmtree(out_dir)
+            out_dir.mkdir(parents=True)
 
-        out_path = out_dir / f"{self.dataset_dir.name}_spline.npz"
-        try:
-            save_reference_npz(
-                out_path, ds, res,
-                x_axis=self.state["x_axis"],
-                i0=i0, i1=i1,
-                drop_or=self.state["drop_or"],
-                pooled_lam=self.state["pooled_lam"],
-                source=self.state["source"],
-                window=self.state["window"],
-            )
-        except Exception as e:
-            self._trace_error(f"save failed: {e}")
-            return
+            try:
+                ds = load_dataset_traces(dataset_dir)
+            except Exception as e:
+                import traceback; traceback.print_exc()
+                fail += 1
+                continue
 
-        print(f"[start] wrote {out_path} "
-              f"(src={self.state['source']}, window={self.state['window']}, "
-              f"λ={res['lam']:.2e}, edf={res['edf']:.2f})")
-        print(f"        RMS={res['rms']:.3g}  mean={res['mean']:.3g}")
-        if res["fft"].get("ok"):
-            print(f"        FFT peak: {res['fft']['peak_freq']:.3g} Hz "
-                  f"(mag {res['fft']['peak_mag']:.3g}), "
-                  f"nyquist={res['fft']['nyquist']:.3g} Hz")
-        print(f"        peaks: {res['peaks']['n']} + troughs: {res['troughs']['n']}")
+            try:
+                res = fit_dataset(
+                    ds["x_idx"], ds["x_time"], ds["y_avg"], ds["y_stack"], ds["or_avg"],
+                    i0, i1,
+                    x_axis=self.state["x_axis"],
+                    drop_or=self.state["drop_or"],
+                    lam=self.state["lam"],
+                    pooled_lam=self.state["pooled_lam"],
+                )
+                if not res["ok"]:
+                    raise ValueError(res["reason"])
+            except Exception as e:
+                import traceback; traceback.print_exc()
+                fail += 1
+                continue
 
-        self._plot_saved_spline(out_path)
+            out_path = out_dir / f"{dataset_dir.name}_spline.npz"
+            try:
+                save_reference_npz(
+                    out_path, ds, res,
+                    x_axis=self.state["x_axis"],
+                    i0=i0, i1=i1,
+                    drop_or=self.state["drop_or"],
+                    pooled_lam=self.state["pooled_lam"],
+                    source=self.state["source"],
+                    window=self.state["window"],
+                )
+                ok += 1
+            except Exception as e:
+                import traceback; traceback.print_exc()
+                fail += 1
+                continue
+
+            print(f"[start] {idx}/{n_total} {dataset_dir.name}: "
+                f"λ={res['lam']:.2e}, edf={res['edf']:.2f} "
+                f"→ {out_path.name}")
+
+        self._set_status(
+            f"done: {ok}/{n_total} datasets fitted"
+            + (f" ({fail} failed)" if fail else "")
+        )
+        print(f"[start] complete: {ok}/{n_total} ok, {fail} failed")
+
+        # refresh the preview to show the first dataset's new saved spline
+        if datasets:
+            first = datasets[0]
+            saved = first / "splines" / f"{first.name}_spline.npz"
+            if saved.exists():
+                self.preview_dir = first
+                try:
+                    ds = load_dataset_traces(first)
+                    self.preview = ds
+                    self._draw_preview(ds, fit_now=False)
+                    self._plot_saved_spline(saved)
+                except Exception:
+                    pass
 
 
 def main():
