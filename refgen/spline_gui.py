@@ -30,19 +30,10 @@ def load_sources():
     return json.loads(SOURCES_PATH.read_text()).get("sources", [])
 
 def _study_datasets(directory: Path):
-    """Return the list of dataset dirs within a study directory.
-
-    A "dataset" is a subdirectory that contains at least one CSV+JSON pair
-    (as identified by scan_dir). If `directory` itself contains captures
-    (it *is* a dataset), return [directory].
-
-    Returns a list of Paths. Empty if neither the directory nor its
-    subdirectories contain any captures.
-    """
+    from .data_io import scan_dir
     _, groups_here = scan_dir(directory)
     if groups_here:
         return [directory]
-
     datasets = []
     try:
         for p in sorted(directory.iterdir()):
@@ -341,15 +332,22 @@ class SplineApp:
         if src is None:
             self.state["i0"], self.state["i1"] = 0, len(ds["y_avg"])
             return
+
         y = ds["y_avg"]
         n = len(y)
-        # source-level override takes precedence; otherwise auto-detect
+        header = ds.get("header") or {}
+        freq = float(header.get("Frequency", 24e6))
+
+        # start: override (if present, scaled from 24 MHz) or auto-detect
         override = src.get("start")
         if override is not None:
-            start = int(override)
+            start = int(round(override * freq / 24e6))
         else:
-            start = int(detect_start(y))
-        window = int(src["window"])
+            start = int(detect_start(y, header))
+
+        # window: 24 MHz reference sample count, scaled by frequency
+        window = int(round(src["window"] * freq / 24e6))
+
         stop = min(start + window, n)
         if stop <= start + 3:
             start, stop = 0, n

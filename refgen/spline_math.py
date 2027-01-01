@@ -171,12 +171,19 @@ def fit_dataset(x_idx, x_time, y_avg, y_stack, or_avg, i0, i1, *,
         "troughs": peaks_res["troughs"], "n_peaks": peaks_res["n"],
     }
 
-def detect_start(y):
-    """Uses the pulse train as a synchronization region"""
+def detect_start(y, header=None):
     y = np.asarray(y, dtype=float)
     o = (np.abs(y) >= OR_THRESH).astype(int)
-    for i in range(len(o) - 2):
-        if (o[i] == 0 and o[i+1] == 0 and o[i+2] == 0):
+
+    run_len = 3
+    if header is not None:
+        freq = header.get("Frequency")
+        if freq:
+            print(freq)
+            run_len = int(round(3 * float(freq) / 24e6))
+            run_len = max(3, run_len)   # Never less than 3
+    for i in range(len(o) - run_len + 1):
+        if all(o[i + k] == 0 for k in range(run_len)):
             return i
     print("Error - no pulse train detected")
     return 0

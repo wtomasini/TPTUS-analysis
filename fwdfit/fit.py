@@ -298,7 +298,7 @@ def normalize_capture(x_idx, x_time, y_avg, or_avg, freq, header,
     or_avg = infer_or(y_avg, or_avg)
 
     if start is None:
-        start = int(detect_start(y_avg))
+        start = int(detect_start(y_avg, header))
     else:
         start = int(start)
 
